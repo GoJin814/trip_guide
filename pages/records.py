@@ -286,14 +286,17 @@ def _pt(lat, lon):
 # ======================================================================
 # 장소 검색 (Places API (New) — Secrets의 GOOGLE_PLACES_API_KEY 사용)
 # ======================================================================
-def search_places(query: str) -> list:
+def search_places(query: str, center=None) -> list:
     try:
         key = str(st.secrets["GOOGLE_PLACES_API_KEY"]).strip()
     except Exception:
         key = ""
     if not key:
         raise RuntimeError("구글 검색을 쓰려면 Streamlit Secrets에 GOOGLE_PLACES_API_KEY를 넣어 주세요.")
-    body = {"textQuery": query, "languageCode": "ko", "regionCode": "KR", "maxResultCount": 8}
+    body = {"textQuery": query, "languageCode": "ko", "maxResultCount": 8}
+    if center:   # (lat, lon)을 주면 그 근처를 우선 (제한은 아님)
+        body["locationBias"] = {"circle": {
+            "center": {"latitude": center[0], "longitude": center[1]}, "radius": 50000.0}}
     req = urllib.request.Request(
         PLACES_URL, data=json.dumps(body).encode("utf-8"), method="POST",
         headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
