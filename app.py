@@ -892,7 +892,7 @@ def add_spot_dialog() -> None:
     _last = ss.spots_data[-1] if ss.spots_data else None
     _center = [_last["lat"], _last["lon"]] if _last else [float(ss.pick_lat), float(ss.pick_lon)]
     tap = MAP_COMPONENT(
-        spots=[], compact=True, center=_center, zoom=14, tap=ss.get("tap_point"),
+        spots=[], compact=True, center=_center, zoom=14, autoLocate=True, tap=ss.get("tap_point"),
         places=[{"name": r["name"], "addr": r["addr"], "lat": r["lat"], "lon": r["lon"]} for r in results],
         selected=min(int(ss.get("place_pick", 0)), max(len(results) - 1, 0)),
         keepView=bool(ss.get("place_from_tap")), key="place_map", default=None)
