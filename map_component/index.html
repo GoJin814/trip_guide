@@ -145,7 +145,7 @@
     window.parent.postMessage({ type: 'trip-scroll-map' }, '*');
   }
   function locate(btn, initial) {   // initial=true: 창을 열 때 자동으로 내 위치에서 시작 (실패해도 조용히 넘어감)
-    if (!navigator.geolocation) { if (!initial) setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
+    if (!navigator.geolocation) { setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
     const label = btn ? btn.textContent : '';
     if (btn) btn.textContent = '…';
     navigator.geolocation.getCurrentPosition(function (pos) {
@@ -174,7 +174,7 @@
     }, function (err) {
       if (btn) btn.textContent = label;
       pendingDist = false;
-      if (initial) return;
+      if (initial) { setStatus(err && err.code === 1 ? '위치 권한이 꺼져 있어 내 위치로 시작하지 못했어요' : '현재 위치를 찾지 못했어요'); return; }
       setStatus(err && err.code === 1 ? '위치 권한이 거부됐어요' : '현재 위치를 찾지 못했어요');
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
@@ -367,7 +367,9 @@
       fillColor: '#DC2626', fillOpacity: 0.9, interactive: false }).addTo(tapLayer);
     if (compact && args.center && !centerDone && !all.length && !lastPlaces.length) {
       centerDone = true;
+      busy = true;   // 이 이동은 사용자가 움직인 것으로 치지 않음 (그래야 아래 내 위치 이동이 막히지 않음)
       map.setView(args.center, args.zoom || 14, { animate: false });   // 위치를 못 가져올 때를 위한 기본 위치
+      busy = false;
     }
     if (compact && args.autoLocate && !autoLocated && !lastPlaces.length) {
       autoLocated = true;
