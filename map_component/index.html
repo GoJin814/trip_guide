@@ -80,7 +80,7 @@
   let compact = false;        // 검색 결과 미리보기(대화상자용) 모드: 버튼 없이 작게
   let autoFit = true;
   let focusMode = false;      // 📍로 한 장소에 확대된 상태 → "−"를 누르면 전체 보기로
-  let initialFitDone = false, centerDone = false, autoLocated = false;
+  let initialFitDone = false, centerDone = false, autoLocated = false, revealed = true, tileLy = null;
   let busy = false;
   let lastFocus = null;
 
@@ -144,8 +144,29 @@
     // 지도가 화면 위쪽에 있으면 페이지를 위로 스크롤해서 지도가 바로 보이게 함 (Streamlit 쪽에서 처리)
     window.parent.postMessage({ type: 'trip-scroll-map' }, '*');
   }
+  // 일정 추가 창: 내 위치를 찾을 때까지 지도를 숨기고 안내만 보여줌 (치앙마이 등 이전 위치가 먼저 비치지 않도록)
+  function hideMapUntilLocated() {
+    revealed = false;
+    document.getElementById('map').style.visibility = 'hidden';
+    document.body.style.position = 'relative';
+    const w = document.createElement('div');
+    w.id = 'mapwait';
+    w.textContent = '📍 내 위치 찾는 중…';
+    w.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;' +
+      'background:#F1F5F9;border-radius:12px;color:#1E3A8A;font:700 13px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;';
+    document.body.appendChild(w);
+    setTimeout(revealMap, 9000);   // 어떤 경우에도 9초 안에는 지도를 보여줌
+  }
+  function revealMap() {
+    if (revealed) return;
+    revealed = true;
+    const w = document.getElementById('mapwait');
+    if (w) w.remove();
+    document.getElementById('map').style.visibility = 'visible';
+    if (map) map.invalidateSize();
+  }
   function locate(btn, initial) {   // initial=true: 창을 열 때 자동으로 내 위치에서 시작 (실패해도 조용히 넘어감)
-    if (!navigator.geolocation) { setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
+    if (!navigator.geolocation) { revealMap(); setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
     const label = btn ? btn.textContent : '';
     if (btn) btn.textContent = '…';
     navigator.geolocation.getCurrentPosition(function (pos) {
@@ -162,6 +183,7 @@
           map.setView(ll, 16, { animate: false });
           busy = false;
         }
+        if (tileLy && !revealed) { tileLy.once('load', revealMap); setTimeout(revealMap, 1500); }   // 지도 타일이 뜬 뒤에 보여줌
       } else if (!pendingDist) {  // '거리' 버튼으로 요청한 경우에는 보던 위치를 그대로 유지
         busy = true;
         map.flyTo(ll, Math.max(map.getZoom(), 16), { duration: 0.6 });
@@ -174,9 +196,9 @@
     }, function (err) {
       if (btn) btn.textContent = label;
       pendingDist = false;
-      if (initial) { setStatus(err && err.code === 1 ? '위치 권한이 꺼져 있어 내 위치로 시작하지 못했어요' : '현재 위치를 찾지 못했어요'); return; }
+      if (initial) { revealMap(); setStatus(err && err.code === 1 ? '위치 권한이 꺼져 있어 내 위치로 시작하지 못했어요' : '현재 위치를 찾지 못했어요'); return; }
       setStatus(err && err.code === 1 ? '위치 권한이 거부됐어요' : '현재 위치를 찾지 못했어요');
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+    }, { enableHighAccuracy: !initial, timeout: initial ? 7000 : 10000, maximumAge: initial ? 300000 : 30000 });
   }
   function addBar(position, items, cls) {
     const C = L.Control.extend({
@@ -223,7 +245,7 @@
   function ensureMap(args) {
     if (map) return;
     map = L.map('map', { zoomControl: false, attributionControl: false }).setView([37.915, 127.755], 11);
-    L.tileLayer('https://mt1.google.com/vt/lyrs=m&hl=ko&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
+    tileLy = L.tileLayer('https://mt1.google.com/vt/lyrs=m&hl=ko&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
     layer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
     placesLayer = L.layerGroup().addTo(map);
@@ -373,6 +395,7 @@
     }
     if (compact && args.autoLocate && !autoLocated && !lastPlaces.length) {
       autoLocated = true;
+      hideMapUntilLocated();
       locate(null, true);   // 일정 추가 창: 내 현재 위치에서 시작
     }
 
