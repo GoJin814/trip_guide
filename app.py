@@ -876,11 +876,18 @@ def _md_esc(t: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#+!~<>|$:])", r"\\\1", str(t))
 
 
+def reset_add_form() -> None:
+    """일정 추가 창의 검색 결과·입력값·지도 선택을 모두 초기화"""
+    ss = st.session_state
+    for k in [k for k in list(ss.keys()) if str(k).startswith(
+            ("place_", "new_", "tap_point"))]:
+        del ss[k]
+    ss.pick_lat, ss.pick_lon, ss.pick_key = 37.8870, 127.7650, uuid4().hex
+
+
 @st.dialog("➕ 새 장소 추가")
 def add_spot_dialog() -> None:
     ss = st.session_state
-    st.caption("💡 지도에서 가게·장소 아이콘 근처를 누르면 이름과 좌표가 자동으로 채워져요. "
-               "‘내 위치’ 버튼으로 현재 위치로 이동할 수 있어요.")
     results = ss.get("place_results") or []
     _last = ss.spots_data[-1] if ss.spots_data else None
     _center = [_last["lat"], _last["lon"]] if _last else [float(ss.pick_lat), float(ss.pick_lon)]
@@ -974,6 +981,7 @@ def reorder_dialog() -> None:
 
 _pending = st.session_state.pop("open_dialog", None)
 if _pending == "add":
+    reset_add_form()          # 열 때마다 이전 검색·입력 기록 없이 초기 상태로
     add_spot_dialog()
 elif _pending == "save":
     save_dialog()
