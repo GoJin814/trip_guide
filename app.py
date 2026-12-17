@@ -859,6 +859,23 @@ def send_to_records_dialog() -> None:
             st.error("기록 저장에 실패했어요. 잠시 후 다시 시도해 주세요.")
 
 
+PLACE_LIST_CSS = """
+<style>
+  /* 검색·주변 장소 후보: 항목 사이에 여백과 구분선 */
+  .st-key-place_list [role="radiogroup"] {gap: 0 !important; width: 100%;}
+  .st-key-place_list [role="radiogroup"] > label {
+    width: 100%; margin: 0 !important; padding: 0.85rem 0.3rem !important;
+    border-bottom: 1px solid #D1D5DB; align-items: flex-start !important;}
+  .st-key-place_list [role="radiogroup"] > label:last-child {border-bottom: none;}
+  .st-key-place_list [role="radiogroup"] > label:has(input:checked) {background: #EFF6FF; border-radius: 8px;}
+</style>
+"""
+
+
+def _md_esc(t: str) -> str:
+    return re.sub(r"([\\`*_{}\[\]()#+!~<>|$:])", r"\\\1", str(t))
+
+
 @st.dialog("➕ 새 장소 추가")
 def add_spot_dialog() -> None:
     ss = st.session_state
@@ -877,9 +894,12 @@ def add_spot_dialog() -> None:
     if ss.get("place_msg"):
         st.caption(ss.place_msg)
     if results:
-        st.radio("주변 장소 후보 (다른 곳이면 골라서 ‘채우기’)" if ss.get("place_from_tap") else "검색 결과",
-                 options=list(range(len(results))),
-                 format_func=lambda i: f"{results[i]['name']} · {results[i]['addr']}", key="place_pick")
+        st.markdown(PLACE_LIST_CSS, unsafe_allow_html=True)
+        with st.container(key="place_list"):
+            st.radio("주변 장소 후보 (다른 곳이면 골라서 ‘채우기’)" if ss.get("place_from_tap") else "검색 결과",
+                     options=list(range(len(results))),
+                     format_func=lambda i: (f"**{i + 1}. {_md_esc(results[i]['name'])}**  \n"
+                                            f":gray[{_md_esc(results[i]['addr'])}]"), key="place_pick")
         st.button("이 장소로 채우기", on_click=use_place, use_container_width=True)
     with st.expander("🔎 이름으로 검색하기", expanded=False):
         st.text_input("검색어", placeholder="예: 치앙마이 국제공항", key="place_query")
