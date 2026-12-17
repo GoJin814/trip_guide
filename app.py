@@ -1,6 +1,7 @@
 import copy
 import html
 import json
+import math
 import re
 import urllib.request
 from datetime import date, datetime, timedelta, time as dtime
@@ -44,9 +45,8 @@ SORT_COMPONENT = components.declare_component(
     "trip_sort", path=str(Path(__file__).parent / "sort_component")
 )
 
-# 구글 장소 검색 기준 (춘천 시내 중심, 반경 30km)
-CHUNCHEON_CENTER = (37.8813, 127.7298)
-PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
+# 구글 장소 검색 (전 세계 대상 — 특정 지역으로 제한하지 않음)
+PLACES_BASE = "https://places.googleapis.com/v1"
 
 TIME_SLOTS = [f"{h:02d}:{m:02d}" for h in range(5, 24) for m in (0, 30)]
 DAY_PALETTE = [("#EFF6FF", "#60A5FA"), ("#FFF7ED", "#FB923C"), ("#F0FDF4", "#4ADE80"),
@@ -425,43 +425,108 @@ def sync_title() -> None:
 # ======================================================================
 # 구글 장소 검색 (Places API (New) — Secrets에 GOOGLE_PLACES_API_KEY 필요)
 # ======================================================================
-def search_places(query: str) -> list:
+def _places_key() -> str:
     try:
         key = str(st.secrets["GOOGLE_PLACES_API_KEY"]).strip()
     except Exception:
         key = ""
     if not key:
         raise RuntimeError("구글 검색을 쓰려면 Streamlit Secrets에 GOOGLE_PLACES_API_KEY를 넣어 주세요.")
-    q = query if "춘천" in query else f"춘천 {query}"
-    body = {
-        "textQuery": q, "languageCode": "ko", "regionCode": "KR", "maxResultCount": 8,
-        "locationBias": {"circle": {"center": {"latitude": CHUNCHEON_CENTER[0],
-                                               "longitude": CHUNCHEON_CENTER[1]},
-                                    "radius": 30000.0}},
-    }
-    req = urllib.request.Request(
-        PLACES_URL, data=json.dumps(body).encode("utf-8"), method="POST",
-        headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
-                 "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location"},
-    )
+    return key
+
+
+def _places_req(url: str, key: str, body=None, mask=None) -> dict:
+    headers = {"Content-Type": "application/json", "X-Goog-Api-Key": key}
+    if mask:
+        headers["X-Goog-FieldMask"] = mask
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
     with urllib.request.urlopen(req, timeout=8) as r:
-        data = json.loads(r.read().decode("utf-8"))
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _place_item(p: dict):
+    loc = p.get("location") or {}
+    if loc.get("latitude") is None or loc.get("longitude") is None:
+        return None
+    return {"name": (p.get("displayName") or {}).get("text", ""), "addr": p.get("formattedAddress", ""),
+            "lat": float(loc["latitude"]), "lon": float(loc["longitude"])}
+
+
+def search_places(query: str) -> list:
+    """구글 장소 검색 (전 세계). 자동완성 → 텍스트 검색(한글 → 영어 → airport 보정) 순서로 시도."""
+    key = _places_key()
     out = []
-    for p in data.get("places", []):
-        loc = p.get("location") or {}
-        if loc.get("latitude") is None or loc.get("longitude") is None:
-            continue
-        out.append({
-            "name": (p.get("displayName") or {}).get("text", ""),
-            "addr": p.get("formattedAddress", ""),
-            "lat": float(loc["latitude"]), "lon": float(loc["longitude"]),
-        })
+    try:  # 1) 자동완성: 구글 지도 검색창과 같은 방식 (한글 음역·부분 입력에 강함)
+        data = _places_req(f"{PLACES_BASE}/places:autocomplete", key, {"input": query, "languageCode": "ko"})
+        for sug in data.get("suggestions", [])[:5]:
+            pid = (sug.get("placePrediction") or {}).get("placeId")
+            if not pid:
+                continue
+            item = _place_item(_places_req(f"{PLACES_BASE}/places/{pid}?languageCode=ko", key,
+                                           mask="displayName,formattedAddress,location"))
+            if item:
+                out.append(item)
+    except Exception:
+        out = []
+    if not out:  # 2) 텍스트 검색
+        mask = "places.displayName,places.formattedAddress,places.location"
+        for text, lang in [(query, "ko"), (query, "en"), (f"{query} airport", "en")]:
+            try:
+                data = _places_req(f"{PLACES_BASE}/places:searchText", key,
+                                   {"textQuery": text, "languageCode": lang, "maxResultCount": 8}, mask)
+            except Exception:
+                continue
+            out = [i for i in (_place_item(p) for p in data.get("places", [])) if i]
+            if out:
+                break
     return out
+
+
+def nearby_places(lat: float, lon: float, radius: float) -> list:
+    """눌러 본 지점 주변의 가게·장소 (가까운 순)"""
+    key = _places_key()
+    body = {"maxResultCount": 5, "rankPreference": "DISTANCE", "languageCode": "ko",
+            "locationRestriction": {"circle": {"center": {"latitude": lat, "longitude": lon},
+                                               "radius": float(radius)}}}
+    data = _places_req(f"{PLACES_BASE}/places:searchNearby", key, body,
+                       "places.displayName,places.formattedAddress,places.location")
+    return [i for i in (_place_item(p) for p in data.get("places", [])) if i]
+
+
+def handle_map_tap(tap) -> bool:
+    """지도를 누르면 그 근처 장소를 찾아 이름·좌표를 자동으로 채움. 처리했으면 True."""
+    ss = st.session_state
+    if not (isinstance(tap, dict) and "lat" in tap) or tap.get("nonce") == ss.get("last_tap_nonce"):
+        return False
+    ss.last_tap_nonce = tap.get("nonce")
+    lat, lon = float(tap["lat"]), float(tap["lon"])
+    zoom = float(tap.get("zoom") or 16)
+    mpp = 156543.0 * math.cos(math.radians(lat)) / (2 ** zoom)       # 화면 1px가 실제 몇 m인지
+    radius = min(max(mpp * 28, 25.0), 400.0)                          # 누른 곳에서 약 28px 안쪽
+    ss.tap_point = {"lat": lat, "lon": lon}
+    ss.pick_lat, ss.pick_lon = round(lat, 5), round(lon, 5)
+    ss.pick_key = uuid4().hex
+    ss.place_results, ss.place_msg, ss.place_from_tap = [], "", False
+    ss.pop("place_pick", None)
+    try:
+        found = nearby_places(lat, lon, radius)
+    except Exception:
+        ss.place_msg = "주변 장소를 찾지 못했어요. API 키와 Places API 설정을 확인해 주세요. 좌표만 채웠어요."
+        return True
+    if not found:
+        ss.place_msg = "누른 곳 근처에 등록된 장소가 없어요. 좌표만 채웠어요. 아이콘 가까이를 눌러 보세요."
+        return True
+    ss.place_results, ss.place_from_tap, ss.place_pick = found, True, 0
+    top = found[0]                                    # 가장 가까운 곳을 자동 선택
+    ss.new_name, ss.new_addr = top["name"], top["addr"]
+    ss.pick_lat, ss.pick_lon = round(top["lat"], 5), round(top["lon"], 5)
+    return True
 
 
 def run_place_search() -> None:
     ss = st.session_state
-    ss.place_results, ss.place_msg = [], ""
+    ss.place_results, ss.place_msg, ss.place_from_tap = [], "", False
     ss.pop("place_pick", None)
     q = str(ss.get("place_query", "")).strip()
     if not q:
@@ -486,8 +551,8 @@ def use_place() -> None:
     p = results[i]
     ss.new_name = p["name"]
     ss.new_addr = p["addr"]
-    ss.pick_lat = round(p["lat"], 4)
-    ss.pick_lon = round(p["lon"], 4)
+    ss.pick_lat = round(p["lat"], 5)
+    ss.pick_lon = round(p["lon"], 5)
     ss.pick_key = uuid4().hex  # 좌표 입력칸을 새 값으로 다시 그리기 위한 키
 
 
@@ -797,30 +862,28 @@ def send_to_records_dialog() -> None:
 @st.dialog("➕ 새 장소 추가")
 def add_spot_dialog() -> None:
     ss = st.session_state
-    st.caption("💡 지도를 누르면 그 위치 좌표가 자동 입력돼요.")
-    _loc = MAP_COMPONENT(locOnly=True, key="loc_btn", default=None)   # 현재 위치 버튼
-    if isinstance(_loc, dict) and "lat" in _loc and _loc.get("nonce") != ss.get("last_loc_nonce"):
-        ss.last_loc_nonce = _loc.get("nonce")
-        ss.pick_lat = round(float(_loc["lat"]), 5)
-        ss.pick_lon = round(float(_loc["lon"]), 5)
-        ss.pick_key = uuid4().hex          # 좌표 입력칸을 새 값으로 다시 그리기
-        ss.new_addr = "현재 위치"
-        if not str(ss.get("new_name", "")).strip():
-            ss.new_name = "현재 위치"
-    with st.expander("🔎 구글 지도에서 장소 찾기", expanded=True):
-        st.text_input("검색어", placeholder="예: 통나무집 본점", key="place_query")
+    st.caption("💡 지도에서 가게·장소 아이콘 근처를 누르면 이름과 좌표가 자동으로 채워져요. "
+               "‘내 위치’ 버튼으로 현재 위치로 이동할 수 있어요.")
+    results = ss.get("place_results") or []
+    _last = ss.spots_data[-1] if ss.spots_data else None
+    _center = [_last["lat"], _last["lon"]] if _last else [float(ss.pick_lat), float(ss.pick_lon)]
+    tap = MAP_COMPONENT(
+        spots=[], compact=True, center=_center, zoom=14, tap=ss.get("tap_point"),
+        places=[{"name": r["name"], "addr": r["addr"], "lat": r["lat"], "lon": r["lon"]} for r in results],
+        selected=min(int(ss.get("place_pick", 0)), max(len(results) - 1, 0)),
+        keepView=bool(ss.get("place_from_tap")), key="place_map", default=None)
+    if handle_map_tap(tap):
+        st.rerun(scope="fragment")          # 새로 채워진 이름·좌표를 바로 화면에 반영
+    if ss.get("place_msg"):
+        st.caption(ss.place_msg)
+    if results:
+        st.radio("주변 장소 후보 (다른 곳이면 골라서 ‘채우기’)" if ss.get("place_from_tap") else "검색 결과",
+                 options=list(range(len(results))),
+                 format_func=lambda i: f"{results[i]['name']} · {results[i]['addr']}", key="place_pick")
+        st.button("이 장소로 채우기", on_click=use_place, use_container_width=True)
+    with st.expander("🔎 이름으로 검색하기", expanded=False):
+        st.text_input("검색어", placeholder="예: 치앙마이 국제공항", key="place_query")
         st.button("검색", on_click=run_place_search, use_container_width=True)
-        if ss.get("place_msg"):
-            st.caption(ss.place_msg)
-        results = ss.get("place_results") or []
-        if results:
-            st.radio("검색 결과", options=list(range(len(results))),
-                     format_func=lambda i: f"{results[i]['name']} · {results[i]['addr']}", key="place_pick")
-            MAP_COMPONENT(spots=[], compact=True,
-                          places=[{"name": r["name"], "addr": r["addr"], "lat": r["lat"], "lon": r["lon"]}
-                                  for r in results],
-                          selected=int(ss.get("place_pick", 0)), key="place_map", default=None)
-            st.button("이 장소로 채우기", on_click=use_place, use_container_width=True)
 
     st.markdown("##### 📍 장소 정보")
     new_name = st.text_input("장소명", key="new_name", placeholder="예: 구봉산 카페거리")
