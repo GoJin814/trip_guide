@@ -965,6 +965,13 @@ total_all = len(all_spots) if all_spots else 1
 col_map, col_ctrl = st.columns([1.1, 1.2])
 
 with col_ctrl:
+    # 지도 핀 번호와 같은 규칙: 지금 보이는 일정 중 '여행지'만 순서대로 1, 2, 3…
+    spot_nums, _n = {}, 0
+    for _s in spots:
+        if cat_of(_s) == "spot":
+            _n += 1
+            spot_nums[_s["id"]] = _n
+
     def render_card(spot):
         sid = spot["id"]
         checked = st.session_state.done.get(sid, False)
@@ -1010,7 +1017,8 @@ with col_ctrl:
                                     label_visibility="collapsed")
                     with c_name:
                         st.markdown(f'<a class="spot-name" href="{naver_url}" target="_blank" rel="noopener">'
-                                    f'{html.escape(spot["name"])}</a>', unsafe_allow_html=True)
+                                    f'{(str(spot_nums[sid]) + ". ") if sid in spot_nums else ""}{html.escape(spot["name"])}</a>',
+                                    unsafe_allow_html=True)
                     with c_focus:
                         st.button("📍", key=f"btn_focus_{sid}", help="지도에서 이 장소 보기",
                                   on_click=set_focus, args=(spot["lat"], spot["lon"]))
