@@ -293,7 +293,37 @@
     }
   }
 
+  // 일정 추가 창용: 지도 없이 "현재 위치 가져오기" 버튼 하나만 표시 → 좌표를 파이썬으로 전달
+  function renderLocOnly() {
+    document.getElementById('map').style.display = 'none';
+    let btn = document.getElementById('loc-only');
+    if (!btn) {
+      btn = document.createElement('a');
+      btn.id = 'loc-only';
+      btn.textContent = '📍 현재 내 위치로 채우기';
+      btn.style.cssText = 'display:block;box-sizing:border-box;margin:2px 0;padding:0 10px;height:38px;line-height:34px;' +
+        'text-align:center;border:2px solid rgba(0,0,0,0.2);border-radius:8px;background:#fff;color:#1E3A8A;cursor:pointer;' +
+        'font:700 13px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;';
+      document.body.appendChild(btn);
+      btn.addEventListener('click', function () {
+        const label = '📍 현재 내 위치로 채우기';
+        if (!navigator.geolocation) { btn.textContent = '이 브라우저는 위치 기능을 지원하지 않아요'; return; }
+        btn.textContent = '위치 찾는 중…';
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          btn.textContent = '✅ 채웠어요 (다시 누르면 새로 가져와요)';
+          send('streamlit:setComponentValue', {
+            value: { lat: pos.coords.latitude, lon: pos.coords.longitude, nonce: Date.now() }, dataType: 'json' });
+        }, function (err) {
+          btn.textContent = err && err.code === 1 ? '위치 권한이 거부됐어요 (브라우저 설정 확인)' : '현재 위치를 찾지 못했어요';
+          setTimeout(function () { btn.textContent = label; }, 3000);
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+      });
+    }
+    send('streamlit:setFrameHeight', { height: 46 });
+  }
+
   function render(args) {
+    if (args.locOnly) { renderLocOnly(); return; }
     compact = !!args.compact;
     ensureMap(args);
     document.getElementById('bbar').style.display = (compact || args.bar === false) ? 'none' : 'grid';
