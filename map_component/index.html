@@ -15,6 +15,12 @@
     justify-content: center; color: white; font-weight: bold; font-size: 11px; border: 2px solid white;
     box-shadow: 0 2px 4px rgba(0,0,0,0.3); }
   .pin-done { background-color: #16A34A; }
+  /* 종류별 핀: 여행지=파란 원(번호) / 식당=빨간 원(🍴) / 숙소=보라 둥근 사각형(🛏️) */
+  .pin-food { background-color: #E11D48; font-size: 13px; }
+  .pin-stay { background-color: #7C3AED; border-radius: 7px; width: 26px; height: 26px; font-size: 14px; }
+  .pin-chk { position: relative; }
+  .pin-chk::after { content: "✓"; position: absolute; right: -7px; top: -9px; width: 14px; height: 14px; border-radius: 50%;
+    background: #16A34A; border: 1.5px solid #fff; font-size: 9px; line-height: 14px; text-align: center; color: #fff; }
   .pin-yet { background-color: #2563EB; }
   .pin-place { background-color: #F97316; }
   .pin-mute { background-color: #9CA3AF; }
@@ -287,22 +293,31 @@
     lastSpots = spots;
     layer.clearLayers();
 
-    const all = spots.map(s => [s.lat, s.lon]);
-    if (all.length) L.polyline(all, { color: '#64748B', weight: 3, dashArray: '6, 8', opacity: 0.65 }).addTo(layer);
-    const visited = spots.filter(s => s.done).map(s => [s.lat, s.lon]);
-    if (visited.length >= 2) L.polyline(visited, { color: '#2563EB', weight: 6, opacity: 0.95 }).addTo(layer);
+    const all = spots.map(s => [s.lat, s.lon]);   // 지점끼리 잇는 선은 그리지 않음
 
-    spots.forEach(function (spot, i) {
+    const CAT_LABEL = { spot: '📍 여행지', food: '🍴 식당', stay: '🛏️ 숙소' };
+    let seq = 0;   // 여행지·식당은 순서 번호, 숙소는 번호 없이 🛏️
+    spots.forEach(function (spot) {
+      const cat = spot.cat === 'food' || spot.cat === 'stay' ? spot.cat : 'spot';
+      let cls, label, size = 24;
+      if (cat === 'stay') { cls = 'pin-stay'; label = '🛏️'; size = 26; }
+      else {
+        seq += 1;
+        if (cat === 'food') { cls = 'pin-food'; label = '🍴'; }
+        else { cls = spot.done ? 'pin-done' : 'pin-yet'; label = spot.done ? '✓' : seq; }
+      }
+      if (cat !== 'spot' && spot.done) cls += ' pin-chk';
       const icon = L.divIcon({
         className: '',
-        html: '<div class="custom-pin ' + (spot.done ? 'pin-done' : 'pin-yet') + '">' + (spot.done ? '✓' : (i + 1)) + '</div>',
-        iconSize: [24, 24], iconAnchor: [12, 12]
+        html: '<div class="custom-pin ' + cls + '">' + label + '</div>',
+        iconSize: [size, size], iconAnchor: [size / 2, size / 2]
       });
       const status = spot.done
         ? "<span style='color:#16A34A;font-weight:bold;'>🛂 여행 완료</span>"
         : "<span style='color:#2563EB;font-weight:bold;'>🗺️ 여행 전</span>";
       const popup = '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;min-width:160px;">' +
-        '<b style="font-size:13px;color:#1E3A8A;">' + esc(spot.name) + '</b><br>' + status +
+        '<b style="font-size:13px;color:#1E3A8A;">' + esc(spot.name) + '</b><br>' +
+        '<span style="font-size:11px;color:#475569;">' + CAT_LABEL[cat] + '</span> &nbsp;' + status +
         '<p style="margin:4px 0;font-size:11px;color:#334155;">' + esc(spot.desc) + '</p>' +
         '<div style="background:#FEF3C7;color:#B45309;padding:2px 5px;border-radius:4px;font-size:10px;white-space:pre-line;">' +
         esc(spot.tip) + '</div></div>';
