@@ -553,8 +553,10 @@ def push_remote(payload: dict) -> bool:
 
 def canon(payload: dict) -> str:
     """비교용 문자열 (저장 시각 제외)"""
-    return json.dumps({k: v for k, v in payload.items() if k != "saved_at"},
-                      ensure_ascii=False, sort_keys=True)
+    data = {k: v for k, v in payload.items() if k != "saved_at"}
+    if isinstance(data.get("spots"), list):   # cat이 없는 예전 데이터도 같은 값으로 비교 (무한 재실행 방지)
+        data["spots"] = [{**sp, "cat": cat_of(sp)} if isinstance(sp, dict) else sp for sp in data["spots"]]
+    return json.dumps(data, ensure_ascii=False, sort_keys=True)
 
 
 # ======================================================================
