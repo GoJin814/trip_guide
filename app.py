@@ -77,7 +77,7 @@ PTR_JS = """
     function start(y) { startY = y; armed = atTop(); }
     function move(y) {
       if (startY === null || !armed || y === null) return;
-      if (y - startY > 90) { armed = false; top.location.reload(); }
+      if (y - startY > 300) { armed = false; top.location.reload(); }
     }
     function end() { startY = null; armed = false; }
     doc.addEventListener('touchstart', function (e) {
