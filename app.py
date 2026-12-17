@@ -798,6 +798,15 @@ def send_to_records_dialog() -> None:
 def add_spot_dialog() -> None:
     ss = st.session_state
     st.caption("💡 지도를 누르면 그 위치 좌표가 자동 입력돼요.")
+    _loc = MAP_COMPONENT(locOnly=True, key="loc_btn", default=None)   # 현재 위치 버튼
+    if isinstance(_loc, dict) and "lat" in _loc and _loc.get("nonce") != ss.get("last_loc_nonce"):
+        ss.last_loc_nonce = _loc.get("nonce")
+        ss.pick_lat = round(float(_loc["lat"]), 5)
+        ss.pick_lon = round(float(_loc["lon"]), 5)
+        ss.pick_key = uuid4().hex          # 좌표 입력칸을 새 값으로 다시 그리기
+        ss.new_addr = "현재 위치"
+        if not str(ss.get("new_name", "")).strip():
+            ss.new_name = "현재 위치"
     with st.expander("🔎 구글 지도에서 장소 찾기", expanded=True):
         st.text_input("검색어", placeholder="예: 통나무집 본점", key="place_query")
         st.button("검색", on_click=run_place_search, use_container_width=True)
@@ -820,8 +829,8 @@ def add_spot_dialog() -> None:
     new_start, new_end = time_range_inputs("new_t", "09:00", "10:00")
     new_time = make_time(new_start, new_end)
     new_tip = st.text_area("메모/팁 (Enter로 줄바꿈)", placeholder="예: 소양강 조망 카페", height=90, key="new_tip")
-    new_lat = st.number_input("위도(Lat)", value=float(ss.pick_lat), format="%.4f", key=f"new_lat_{ss.pick_key}")
-    new_lon = st.number_input("경도(Lon)", value=float(ss.pick_lon), format="%.4f", key=f"new_lon_{ss.pick_key}")
+    new_lat = st.number_input("위도(Lat)", value=float(ss.pick_lat), format="%.5f", key=f"new_lat_{ss.pick_key}")
+    new_lon = st.number_input("경도(Lon)", value=float(ss.pick_lon), format="%.5f", key=f"new_lon_{ss.pick_key}")
 
     if st.button("추가하기", use_container_width=True, type="primary"):
         if new_start != "종일" and new_end <= new_start:
