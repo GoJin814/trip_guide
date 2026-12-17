@@ -3,367 +3,108 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: transparent; overflow: hidden; overscroll-behavior: auto; }
-  #map { width: 100%; height: 100%; border-radius: 12px; position: relative; }
-  /* 세로 스와이프(페이지 스크롤·당겨서 새로고침)는 브라우저에 넘기고, 가로 드래그만 지도가 처리 */
-  .leaflet-container, .leaflet-container.leaflet-touch-drag, .leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
-    touch-action: pan-y !important; }
-  .custom-pin { border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center;
-    justify-content: center; color: white; font-weight: bold; font-size: 11px; border: 2px solid white;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3); }
-  .pin-done { background-color: #16A34A; }
-  /* 종류별 핀: 여행지=파란 원(번호) / 식당=빨간 원(🍴) / 숙소=보라 둥근 사각형(🛏️) */
-  .pin-food { background-color: #E11D48; font-size: 13px; }
-  .pin-stay { background-color: #7C3AED; border-radius: 7px; width: 26px; height: 26px; font-size: 14px; }
-  .pin-chk { position: relative; }
-  .pin-chk::after { content: "✓"; position: absolute; right: -7px; top: -9px; width: 14px; height: 14px; border-radius: 50%;
-    background: #16A34A; border: 1.5px solid #fff; font-size: 9px; line-height: 14px; text-align: center; color: #fff; }
-  .pin-yet { background-color: #2563EB; }
-  .pin-place { background-color: #F97316; }
-  .pin-mute { background-color: #9CA3AF; }
-  #maplabel { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 1000; display: none; max-width: 52%;
-    background: rgba(255,255,255,0.94); border: 2px solid rgba(0,0,0,0.2); border-radius: 6px; padding: 4px 9px;
-    font-size: 12px; font-weight: 800; color: #1E3A8A; white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; box-shadow: 0 1px 5px rgba(0,0,0,0.25); pointer-events: none; }
-  .user-dot { width: 16px; height: 16px; border-radius: 50%; background: #2563EB; border: 3px solid #fff;
-    box-shadow: 0 0 0 2px rgba(37,99,235,0.35); }
-  /* 지도의 모든 버튼(상단 +/−·전체 보기·내 위치·거리, 하단 일정 추가·순서 변경·저장/불러오기·상세 내용)을 같은 서식으로 */
-  .ctl-box a, #bbar a, #b-load {
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif !important;
-    font-size: 12px !important; font-weight: 700 !important; color: #1E3A8A !important;
-    text-decoration: none !important; text-indent: 0 !important; white-space: nowrap; background: #fff; }
-  .leaflet-bar.ctl-box { border: 2px solid rgba(0,0,0,0.2) !important; border-radius: 4px !important;
-    box-shadow: 0 1px 5px rgba(0,0,0,0.25) !important; }
-  .ctl-box a { width: auto !important; min-width: 30px; padding: 0 8px !important; line-height: 30px !important; }
-  .ctl-zoom a { font-size: 18px !important; line-height: 28px !important; }
-  .dist-tip { background: #fff; border: 1px solid #CBD5E1; color: #1E3A8A; font-weight: 700; font-size: 11px;
-    border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); padding: 2px 6px; }
-  #status { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); z-index: 1000;
-    background: rgba(15,23,42,0.85); color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 8px;
-    display: none; pointer-events: none; white-space: nowrap; }
-  /* 지도 하단 버튼 줄: 가운데 버튼이 정확히 가운데에 오도록 3칸(1fr auto 1fr) 격자 */
-  #bbar { position: absolute; left: 8px; right: 8px; bottom: 10px; z-index: 1000; display: none;
-    grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; }
-  #bbar a { background: #fff; border: 2px solid rgba(0,0,0,0.2); border-radius: 4px; padding: 0 8px; height: 30px;
-    line-height: 26px; font-size: 12px; font-weight: 700; color: #1E3A8A; text-decoration: none; white-space: nowrap;
-    box-shadow: 0 1px 5px rgba(0,0,0,0.25); cursor: pointer; }
-  #b-load { position: absolute; right: 8px; bottom: 10px; z-index: 1000; display: none; padding: 0 8px; height: 30px;
-    line-height: 26px; text-align: center; border: 2px solid rgba(0,0,0,0.2); border-radius: 4px;
-    box-shadow: 0 1px 5px rgba(0,0,0,0.25); cursor: pointer; }
-  #bbar #b-add { justify-self: start; }
-  #bbar #b-save { justify-self: end; }
+  html, body { margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+  #list { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+  .row { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #CBD5E1;
+    border-radius: 10px; padding: 8px 10px; user-select: none; -webkit-user-select: none; }
+  .row.dragging { box-shadow: 0 6px 16px rgba(0,0,0,0.22); position: relative; z-index: 5; }
+  .handle { touch-action: none; cursor: grab; font-size: 20px; color: #64748B; padding: 2px 6px; line-height: 1; }
+  .info { flex: 1; min-width: 0; }
+  .name { font-weight: 700; font-size: 14px; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 12px; color: #4B5563; margin-top: 2px; }
+  .day { font-size: 11px; font-weight: 700; color: #1E3A8A; background: #E0E7FF; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
 </style>
 </head>
 <body>
-<div id="map">
-  <div id="status"></div>
-  <div id="maplabel"></div>
-  <div id="bbar">
-    <a id="b-add" title="일정 추가">➕ 일정 추가</a>
-    <a id="b-order" title="순서 변경">🔀 순서 변경</a>
-    <a id="b-save" title="저장 또는 불러오기">💾 저장/불러오기</a>
-  </div>
-  <a id="b-load" title="선택한 기록을 여행 정보로 불러오기">상세 내용</a>
-</div>
+<div id="list"></div>
 <script>
 (function () {
-  let map = null, layer = null, userLayer = null, placesLayer = null, routeLayer = null;
-  let lastSpots = [];
-  let lastPlaces = [];
-  let userLL = null, showDist = false, pendingDist = false;
-  let placeMarkers = [], lastPlacesKey = null, lastSel = null;
-  let compact = false;        // 검색 결과 미리보기(대화상자용) 모드: 버튼 없이 작게
-  let autoFit = true;
-  let focusMode = false;      // 📍로 한 장소에 확대된 상태 → "−"를 누르면 전체 보기로
-  let initialFitDone = false;
-  let busy = false;
-  let lastFocus = null;
+  const list = document.getElementById('list');
+  let dragEl = null, startY = 0, lastOrder = [];
 
   function send(type, data) {
-    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), '*');
   }
   function esc(t) {
-    return String(t == null ? "" : t).replace(/[&<>"']/g,
+    return String(t == null ? '' : t).replace(/[&<>"']/g,
       c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   }
-  function setStatus(msg) {
-    const el = document.getElementById('status');
-    el.textContent = msg;
-    el.style.display = 'block';
-    clearTimeout(setStatus.t);
-    setStatus.t = setTimeout(function () { el.style.display = 'none'; }, 2600);
-  }
   function setHeight() {
-    const w = document.getElementById('map').clientWidth;
-    if (w > 0) send('streamlit:setFrameHeight', { height: Math.round(compact ? Math.min(w, 320) : w) });
-    if (map) map.invalidateSize();
-  }
-  function sendAction(name) {
-    send('streamlit:setComponentValue', { value: { action: name, nonce: Date.now() }, dataType: 'json' });
+    send('streamlit:setFrameHeight', { height: Math.ceil(list.getBoundingClientRect().height) + 8 });
   }
 
-  function fitAll(animate) {
-    const src = lastSpots.length ? lastSpots : lastPlaces;
-    const pts = src.map(s => [s.lat, s.lon]);
-    if (!pts.length || !map) return;
-    busy = true;
-    map.fitBounds(pts, { padding: [30, 30], maxZoom: 16, animate: !!animate });
-    busy = false;
-    autoFit = true;
-    focusMode = false;
-  }
-  function zoomOutSmart() {
-    if (focusMode) fitAll(true);   // 한 장소 확대 상태에서는 "−" 한 번으로 기본 축적(전체 보기)
-    else map.zoomOut();
-  }
-  function fitFocus(points) {   // 여러 지점이 한눈에 보이도록 이동 (기록 카드 선택)
-    busy = true;
-    map.fitBounds(points, { padding: [40, 40], maxZoom: 16, animate: true });
-    busy = false;
-    autoFit = false;
-    focusMode = true;
-    window.parent.postMessage({ type: 'trip-scroll-map' }, '*');
-  }
-  function focusOn(lat, lon) {
-    busy = true;
-    map.flyTo([lat, lon], Math.max(map.getZoom(), 15), { duration: 0.6 });
-    busy = false;
-    autoFit = false;
-    focusMode = true;
-    // 지도가 화면 위쪽에 있으면 페이지를 위로 스크롤해서 지도가 바로 보이게 함 (Streamlit 쪽에서 처리)
-    window.parent.postMessage({ type: 'trip-scroll-map' }, '*');
-  }
-  function locate(btn) {
-    if (!navigator.geolocation) { setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
-    const label = btn.textContent;
-    btn.textContent = '…';
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      btn.textContent = label;
-      const ll = [pos.coords.latitude, pos.coords.longitude];
-      userLayer.clearLayers();
-      L.circle(ll, { radius: pos.coords.accuracy, color: '#2563EB', weight: 1,
-        fillColor: '#2563EB', fillOpacity: 0.12 }).addTo(userLayer);
-      L.marker(ll, { interactive: false, icon: L.divIcon({ className: '',
-        html: '<div class="user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(userLayer);
-      if (!pendingDist) {  // '거리' 버튼으로 요청한 경우에는 보던 위치를 그대로 유지
-        busy = true;
-        map.flyTo(ll, Math.max(map.getZoom(), 16), { duration: 0.6 });
-        busy = false;
-      }
-      autoFit = false;
-      userLL = ll;
-      if (pendingDist) { pendingDist = false; showDist = true; }
-      updateDist();
-    }, function (err) {
-      btn.textContent = label;
-      pendingDist = false;
-      setStatus(err && err.code === 1 ? '위치 권한이 거부됐어요' : '현재 위치를 찾지 못했어요');
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
-  }
-  function addBar(position, items, cls) {
-    const C = L.Control.extend({
-      options: { position: position },
-      onAdd: function () {
-        const box = L.DomUtil.create('div', 'leaflet-bar ctl-box ' + (cls || ''));
-        items.forEach(function (it) {
-          const a = L.DomUtil.create('a', '', box);
-          a.href = '#'; a.title = it.title; a.textContent = it.text;
-          L.DomEvent.on(a, 'click', function (e) { L.DomEvent.preventDefault(e); it.fn(a); });
-        });
-        L.DomEvent.disableClickPropagation(box);
-        return box;
-      }
+  function render(items) {
+    list.innerHTML = '';
+    items.forEach(function (it) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.id = it.id;
+      row.innerHTML = '<span class="handle" title="끌어서 순서 변경">⠿</span>' +
+        '<div class="info"><div class="name">' + esc(it.name) + '</div>' +
+        '<div class="meta">' + esc(it.time || '') + '</div></div>' +
+        '<span class="day">Day ' + esc(it.day) + '</span>';
+      row.querySelector('.handle').addEventListener('pointerdown', onDown);
+      list.appendChild(row);
     });
-    map.addControl(new C());
-  }
-
-  // 내 위치 ↔ 각 지점 직선거리 표시
-  function haversine(a, b) {
-    const R = 6371, toRad = d => d * Math.PI / 180;
-    const dLat = toRad(b[0] - a[0]), dLon = toRad(b[1] - a[1]);
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(h));
-  }
-  function updateDist() {
-    placeMarkers.forEach(function (m) {
-      m.unbindTooltip();
-      if (showDist && userLL) {
-        const ll = m.getLatLng();
-        const d = haversine(userLL, [ll.lat, ll.lng]);
-        m.bindTooltip(d < 1 ? Math.round(d * 1000) + 'm' : d.toFixed(1) + 'km',
-          { permanent: true, direction: 'top', offset: [0, -12], className: 'dist-tip' });
-      }
-    });
-  }
-  function toggleDist(btn) {
-    if (showDist) { showDist = false; updateDist(); return; }
-    if (userLL) { showDist = true; updateDist(); return; }
-    pendingDist = true;
-    locate(btn);
-  }
-
-  function ensureMap(args) {
-    if (map) return;
-    map = L.map('map', { zoomControl: false, attributionControl: false }).setView([37.915, 127.755], 11);
-    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19 }).addTo(map);
-    layer = L.layerGroup().addTo(map);
-    routeLayer = L.layerGroup().addTo(map);
-    placesLayer = L.layerGroup().addTo(map);
-    userLayer = L.layerGroup().addTo(map);
-
-    if (!compact) {
-      addBar('topleft', [
-        { text: '+', title: '확대', fn: function () { map.zoomIn(); } },
-        { text: '−', title: '축소 (한 번 누르면 기본 축적)', fn: function () { zoomOutSmart(); } }
-      ], 'ctl-zoom');
-      const topItems = [
-        { text: '전체 보기', title: '전체 일정 보기', fn: function () { fitAll(true); } },
-        { text: '내 위치', title: '현재 내 위치로 이동', fn: function (a) { locate(a); } }
-      ];
-      if (args.distance) topItems.push({ text: '📏 거리', title: '내 위치에서 각 지점까지 거리', fn: function (a) { toggleDist(a); } });
-      addBar('topright', topItems);
-
-      // 하단 버튼 줄 (일정 추가 | 순서 변경 | 저장/불러오기)
-      const bbar = document.getElementById('bbar');
-      L.DomEvent.disableClickPropagation(bbar);
-      document.getElementById('b-add').addEventListener('click', function (e) { e.preventDefault(); sendAction('add'); });
-      document.getElementById('b-order').addEventListener('click', function (e) { e.preventDefault(); sendAction('reorder'); });
-      document.getElementById('b-save').addEventListener('click', function (e) { e.preventDefault(); sendAction('save'); });
-      const bload = document.getElementById('b-load');
-      L.DomEvent.disableClickPropagation(bload);
-      bload.addEventListener('click', function (e) { e.preventDefault(); sendAction('load'); });
-    }
-
-    map.on('dragstart', function () { autoFit = false; });
-    map.on('zoomstart', function () { if (!busy) autoFit = false; });
-    map.on('click', function (e) {
-      autoFit = false;
-      send('streamlit:setComponentValue', {
-        value: { lat: e.latlng.lat, lon: e.latlng.lng, nonce: Date.now() },
-        dataType: 'json'
-      });
-    });
-  }
-
-  // 구글 검색 결과 표시 (주황색 번호 핀). 결과가 바뀌면 전체가 보이도록 맞추고, 선택한 항목은 말풍선을 연다.
-  function renderPlaces(places, sel) {
-    placesLayer.clearLayers();
-    placeMarkers = [];
-    places.forEach(function (p, i) {
-      const cls = p.tone === 'sel' ? 'pin-yet' : (p.tone === 'mute' ? 'pin-mute' : 'pin-place');
-      const icon = L.divIcon({ className: '', html: '<div class="custom-pin ' + cls + '">' + (p.n || (i + 1)) + '</div>',
-        iconSize: [24, 24], iconAnchor: [12, 12] });
-      const popup = '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;min-width:140px;">' +
-        '<b style="font-size:13px;color:#9A3412;">' + esc(p.name) + '</b>' +
-        '<p style="margin:3px 0 0;font-size:11px;color:#334155;">' + esc(p.addr) + '</p></div>';
-      const m = L.marker([p.lat, p.lon], { icon: icon, bubblingMouseEvents: false }).bindPopup(popup);
-      m.addTo(placesLayer);
-      placeMarkers.push(m);
-    });
-    lastPlaces = places;
-    updateDist();
-    const key = JSON.stringify(places.map(p => [p.lat, p.lon]).sort());
-    if (places.length && key !== lastPlacesKey) {
-      lastPlacesKey = key;
-      lastSel = null;
-      busy = true;
-      map.fitBounds(places.map(p => [p.lat, p.lon]), { padding: [30, 30], maxZoom: 16, animate: false });
-      busy = false;
-    }
-    if (!places.length) { lastPlacesKey = null; lastSel = null; }
-    if (places.length && sel !== lastSel && placeMarkers[sel]) {
-      lastSel = sel;
-      const m = placeMarkers[sel];
-      busy = true;
-      map.panTo(m.getLatLng(), { animate: true });
-      busy = false;
-      m.openPopup();
-    }
-  }
-
-  function render(args) {
-    compact = !!args.compact;
-    ensureMap(args);
-    document.getElementById('bbar').style.display = (compact || args.bar === false) ? 'none' : 'grid';
-    document.getElementById('b-load').style.display = (args.loadBtn && !compact) ? 'block' : 'none';
-    const spots = args.spots || [];
-    lastSpots = spots;
-    layer.clearLayers();
-
-    const all = spots.map(s => [s.lat, s.lon]);   // 지점끼리 잇는 선은 그리지 않음
-
-    const CAT_LABEL = { spot: '📍 여행지', food: '🍴 식당', stay: '🛏️ 숙소' };
-    let seq = 0;   // 여행지·식당은 순서 번호, 숙소는 번호 없이 🛏️
-    spots.forEach(function (spot) {
-      const cat = spot.cat === 'food' || spot.cat === 'stay' ? spot.cat : 'spot';
-      let cls, label, size = 24;
-      if (cat === 'stay') { cls = 'pin-stay'; label = '🛏️'; size = 26; }
-      else {
-        seq += 1;
-        if (cat === 'food') { cls = 'pin-food'; label = '🍴'; }
-        else { cls = spot.done ? 'pin-done' : 'pin-yet'; label = spot.done ? '✓' : seq; }
-      }
-      if (cat !== 'spot' && spot.done) cls += ' pin-chk';
-      const icon = L.divIcon({
-        className: '',
-        html: '<div class="custom-pin ' + cls + '">' + label + '</div>',
-        iconSize: [size, size], iconAnchor: [size / 2, size / 2]
-      });
-      const status = spot.done
-        ? "<span style='color:#16A34A;font-weight:bold;'>🛂 여행 완료</span>"
-        : "<span style='color:#2563EB;font-weight:bold;'>🗺️ 여행 전</span>";
-      const popup = '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;min-width:160px;">' +
-        '<b style="font-size:13px;color:#1E3A8A;">' + esc(spot.name) + '</b><br>' +
-        '<span style="font-size:11px;color:#475569;">' + CAT_LABEL[cat] + '</span> &nbsp;' + status +
-        '<p style="margin:4px 0;font-size:11px;color:#334155;">' + esc(spot.desc) + '</p>' +
-        '<div style="background:#FEF3C7;color:#B45309;padding:2px 5px;border-radius:4px;font-size:10px;white-space:pre-line;">' +
-        esc(spot.tip) + '</div></div>';
-      L.marker([spot.lat, spot.lon], { icon: icon, bubblingMouseEvents: false }).bindPopup(popup).addTo(layer);
-    });
-
-    routeLayer.clearLayers();
-    (args.routes || []).forEach(function (r) {
-      const pts = Array.isArray(r) ? r : r.pts;
-      const color = Array.isArray(r) ? '#F97316' : (r.color || '#F97316');
-      L.polyline(pts, { color: color, weight: 3, dashArray: '2, 6', opacity: 0.9 }).addTo(routeLayer);
-    });
-    const lb = document.getElementById('maplabel');
-    if (args.label) { lb.textContent = args.label; lb.style.display = 'block'; } else { lb.style.display = 'none'; }
-    renderPlaces(args.places || [], args.selected || 0);
-
-    const f = args.focus;
-    if (f && f.nonce && f.nonce !== lastFocus) {
-      lastFocus = f.nonce;
-      initialFitDone = true;
-      if (f.points && f.points.length > 1) fitFocus(f.points); else focusOn(f.lat, f.lon);
-    } else if (!initialFitDone && (all.length || lastPlaces.length)) {
-      initialFitDone = true;
-      fitAll(false);
-    }
+    lastOrder = items.map(it => it.id);
     setHeight();
   }
 
-  // ---- 당겨서 새로고침: 지도 위에서 시작한 터치도 부모 페이지에 전달 (일정 지도에서만) ----
-  ['touchstart', 'touchmove', 'touchend'].forEach(function (t) {
-    document.addEventListener(t, function (e) {
-      if (compact) return;
-      const phase = t === 'touchstart' ? 'start' : (t === 'touchmove' ? 'move' : 'end');
-      const y = e.touches && e.touches[0] ? e.touches[0].clientY : null;
-      window.parent.postMessage({ type: 'trip-touch', phase: phase, y: y }, '*');
-    }, { passive: true });
-  });
+  function onDown(e) {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    dragEl = handle.closest('.row');
+    startY = e.clientY;
+    dragEl.classList.add('dragging');
+    handle.setPointerCapture(e.pointerId);
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  }
+
+  function onMove(e) {
+    if (!dragEl) return;
+    const dy = e.clientY - startY;
+    const visualCenter = dragEl.offsetTop + dy + dragEl.offsetHeight / 2;
+    const next = dragEl.nextElementSibling;
+    const prev = dragEl.previousElementSibling;
+    // 자리를 바꿀 때 화면에서 끌고 있는 카드가 튀지 않도록 기준점(startY)을 같이 보정
+    if (next && visualCenter > next.offsetTop + next.offsetHeight / 2) {
+      const old = dragEl.offsetTop;
+      list.insertBefore(next, dragEl);
+      startY += dragEl.offsetTop - old;
+    } else if (prev && visualCenter < prev.offsetTop + prev.offsetHeight / 2) {
+      const old = dragEl.offsetTop;
+      list.insertBefore(dragEl, prev);
+      startY += dragEl.offsetTop - old;
+    }
+    dragEl.style.transform = 'translateY(' + (e.clientY - startY) + 'px)';
+  }
+
+  function onUp(e) {
+    if (!dragEl) return;
+    const el = dragEl;
+    dragEl = null;
+    el.classList.remove('dragging');
+    el.style.transform = '';
+    const handle = e.currentTarget;
+    handle.removeEventListener('pointermove', onMove);
+    handle.removeEventListener('pointerup', onUp);
+    handle.removeEventListener('pointercancel', onUp);
+    const order = Array.from(list.children).map(r => r.dataset.id);
+    if (order.join('|') === lastOrder.join('|')) return;
+    send('streamlit:setComponentValue', {
+      value: { order: order, moved: el.dataset.id, nonce: Date.now() },
+      dataType: 'json'
+    });
+  }
 
   window.addEventListener('message', function (ev) {
     const d = ev.data;
     if (!d || d.type !== 'streamlit:render') return;
-    render(d.args || {});
-  });
-  window.addEventListener('resize', function () {
-    setHeight();
-    if (map && autoFit && !compact) fitAll(false);
+    if (dragEl) return; // 끄는 중에는 다시 그리지 않음
+    render((d.args && d.args.items) || []);
   });
   send('streamlit:componentReady', { apiVersion: 1 });
 })();
