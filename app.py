@@ -3,7 +3,7 @@ import html
 import json
 import re
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, time as dtime
 from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
@@ -172,29 +172,14 @@ def split_time(t):
 
 
 def pick_time(label: str, key: str, value: str) -> str:
-    """글자 입력 없이 누르기만 하는 시간 선택 (시 → 분). 키보드가 뜨지 않아요."""
+    """24시간 중 원하는 시각을 고르는 시간 입력 (30분 단위 목록, 직접 입력도 가능)."""
     try:
-        h0, m0 = [x.strip() for x in value.split(":")[:2]]
-        int(h0), int(m0)
+        h0, m0 = [int(x) for x in value.split(":")[:2]]
+        default = dtime(h0, m0)
     except Exception:
-        h0, m0 = "09", "00"
-    ss = st.session_state
-    hours = [f"{h:02d}" for h in range(5, 24)]
-    if h0 not in hours:
-        hours = sorted(hours + [h0])
-    mins = ["00", "30"]
-    if m0 not in mins:
-        mins = sorted(mins + [m0])
-    st.markdown(f"<div style='font-size:0.85rem;color:#31333F;margin:0.3rem 0 0.1rem;'>{label}</div>",
-                unsafe_allow_html=True)
-    h_sel = st.pills(f"{label} 시", hours, default=h0, key=f"{key}_h", format_func=lambda h: f"{int(h)}시",
-                     label_visibility="collapsed")
-    m_sel = st.pills(f"{label} 분", mins, default=m0, key=f"{key}_m", format_func=lambda m: f"{m}분",
-                     label_visibility="collapsed")
-    h = h_sel or ss.get(f"{key}_hl") or h0     # 같은 칸을 한 번 더 눌러 선택이 풀려도 직전 값을 유지
-    m = m_sel or ss.get(f"{key}_ml") or m0
-    ss[f"{key}_hl"], ss[f"{key}_ml"] = h, m
-    return f"{h}:{m}"
+        default = dtime(9, 0)
+    t = st.time_input(label, value=default, step=timedelta(minutes=30), key=f"{key}_t")
+    return t.strftime("%H:%M")
 
 
 def time_range_inputs(prefix: str, start_val: str, end_val: str):
@@ -265,10 +250,10 @@ def apply_reorder(order: list, moved: str) -> None:
             start, end = p_end, n_start                       # 앞 끝 ~ 뒤 시작 사이
         elif p_end:
             start = p_end
-            end = _hhmm(min(_mins(start) + dur, 23 * 60 + 30))
+            end = _hhmm(min(_mins(start) + dur, 23 * 60 + 59))
         elif n_start:
             end = n_start
-            start = _hhmm(max(_mins(end) - dur, 5 * 60))
+            start = _hhmm(max(_mins(end) - dur, 0))
         else:
             start, end = a, b
         m["time"] = f"{start}~{end}"
