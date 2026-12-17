@@ -296,15 +296,15 @@
     const all = spots.map(s => [s.lat, s.lon]);   // 지점끼리 잇는 선은 그리지 않음
 
     const CAT_LABEL = { spot: '📍 여행지', food: '🍴 식당', stay: '🛏️ 숙소' };
-    let seq = 0;   // 여행지·식당은 순서 번호, 숙소는 번호 없이 🛏️
+    let seq = 0;   // 여행지만 순서 번호, 식당 🍴·숙소 🛏️는 번호 없음
     spots.forEach(function (spot) {
       const cat = spot.cat === 'food' || spot.cat === 'stay' ? spot.cat : 'spot';
       let cls, label, size = 24;
       if (cat === 'stay') { cls = 'pin-stay'; label = '🛏️'; size = 26; }
+      else if (cat === 'food') { cls = 'pin-food'; label = '🍴'; }
       else {
-        seq += 1;
-        if (cat === 'food') { cls = 'pin-food'; label = '🍴'; }
-        else { cls = spot.done ? 'pin-done' : 'pin-yet'; label = spot.done ? '✓' : seq; }
+        seq += 1;   // 번호는 여행지만 센다 (카드 제목 앞 번호와 같음)
+        cls = spot.done ? 'pin-done' : 'pin-yet'; label = spot.done ? '✓' : seq;
       }
       if (cat !== 'spot' && spot.done) cls += ' pin-chk';
       const icon = L.divIcon({
