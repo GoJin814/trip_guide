@@ -80,7 +80,7 @@
   let compact = false;        // 검색 결과 미리보기(대화상자용) 모드: 버튼 없이 작게
   let autoFit = true;
   let focusMode = false;      // 📍로 한 장소에 확대된 상태 → "−"를 누르면 전체 보기로
-  let initialFitDone = false, centerDone = false;
+  let initialFitDone = false, centerDone = false, autoLocated = false;
   let busy = false;
   let lastFocus = null;
 
@@ -144,30 +144,37 @@
     // 지도가 화면 위쪽에 있으면 페이지를 위로 스크롤해서 지도가 바로 보이게 함 (Streamlit 쪽에서 처리)
     window.parent.postMessage({ type: 'trip-scroll-map' }, '*');
   }
-  function locate(btn) {
-    if (!navigator.geolocation) { setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
-    const label = btn.textContent;
-    btn.textContent = '…';
+  function locate(btn, initial) {   // initial=true: 창을 열 때 자동으로 내 위치에서 시작 (실패해도 조용히 넘어감)
+    if (!navigator.geolocation) { if (!initial) setStatus('이 브라우저는 위치 기능을 지원하지 않아요'); return; }
+    const label = btn ? btn.textContent : '';
+    if (btn) btn.textContent = '…';
     navigator.geolocation.getCurrentPosition(function (pos) {
-      btn.textContent = label;
+      if (btn) btn.textContent = label;
       const ll = [pos.coords.latitude, pos.coords.longitude];
       userLayer.clearLayers();
       L.circle(ll, { radius: pos.coords.accuracy, color: '#2563EB', weight: 1,
         fillColor: '#2563EB', fillOpacity: 0.12 }).addTo(userLayer);
       L.marker(ll, { interactive: false, icon: L.divIcon({ className: '',
         html: '<div class="user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(userLayer);
-      if (!pendingDist) {  // '거리' 버튼으로 요청한 경우에는 보던 위치를 그대로 유지
+      if (initial) {
+        if (autoFit && !lastPlaces.length) {   // 사용자가 지도를 움직이거나 결과가 있으면 위치를 옮기지 않음
+          busy = true;
+          map.setView(ll, 16, { animate: false });
+          busy = false;
+        }
+      } else if (!pendingDist) {  // '거리' 버튼으로 요청한 경우에는 보던 위치를 그대로 유지
         busy = true;
         map.flyTo(ll, Math.max(map.getZoom(), 16), { duration: 0.6 });
         busy = false;
       }
-      autoFit = false;
+      if (!initial) autoFit = false;
       userLL = ll;
       if (pendingDist) { pendingDist = false; showDist = true; }
       updateDist();
     }, function (err) {
-      btn.textContent = label;
+      if (btn) btn.textContent = label;
       pendingDist = false;
+      if (initial) return;
       setStatus(err && err.code === 1 ? '위치 권한이 거부됐어요' : '현재 위치를 찾지 못했어요');
     }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
   }
@@ -360,7 +367,11 @@
       fillColor: '#DC2626', fillOpacity: 0.9, interactive: false }).addTo(tapLayer);
     if (compact && args.center && !centerDone && !all.length && !lastPlaces.length) {
       centerDone = true;
-      map.setView(args.center, args.zoom || 14, { animate: false });
+      map.setView(args.center, args.zoom || 14, { animate: false });   // 위치를 못 가져올 때를 위한 기본 위치
+    }
+    if (compact && args.autoLocate && !autoLocated && !lastPlaces.length) {
+      autoLocated = true;
+      locate(null, true);   // 일정 추가 창: 내 현재 위치에서 시작
     }
 
     const f = args.focus;
