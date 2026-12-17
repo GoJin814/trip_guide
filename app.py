@@ -26,6 +26,16 @@ DEFAULT_SPOTS = [
          lat=37.4490, lon=126.4510, desc="제1여객터미널", tip="떠날 준비 완료?"),
 ]
 
+# 일정 종류: 여행지 / 식당 / 숙소 (기존 데이터는 모두 '여행지'로 취급)
+CATS = {"spot": "📍 여행지", "food": "🍴 식당", "stay": "🛏️ 숙소"}
+CAT_COLORS = {"spot": ("#DBEAFE", "#1D4ED8"), "food": ("#FFE4E6", "#BE123C"), "stay": ("#EDE9FE", "#6D28D9")}
+
+
+def cat_of(s: dict) -> str:
+    c = s.get("cat", "spot")
+    return c if c in CATS else "spot"
+
+
 # 지도 컴포넌트 (map_component/index.html)
 MAP_COMPONENT = components.declare_component(
     "trip_map", path=str(Path(__file__).parent / "map_component")
@@ -67,7 +77,7 @@ PTR_JS = """
     function start(y) { startY = y; armed = atTop(); }
     function move(y) {
       if (startY === null || !armed || y === null) return;
-      if (y - startY > 300) { armed = false; top.location.reload(); }
+      if (y - startY > 90) { armed = false; top.location.reload(); }
     }
     function end() { startY = null; armed = false; }
     doc.addEventListener('touchstart', function (e) {
@@ -203,10 +213,10 @@ def make_time(start, end):
 
 
 def sort_spots() -> None:
-    """일차 → 종일 먼저 → 시작 시간 순으로 정렬"""
+    """일차 → (숙소는 그 날 맨 아래) → 종일 먼저 → 시작 시간 순으로 정렬"""
     def _key(s):
         start = split_time(s.get("time", ""))[0]
-        return (int(s.get("day", 1)), 0 if start == "종일" else 1, start)
+        return (int(s.get("day", 1)), 1 if cat_of(s) == "stay" else 0, 0 if start == "종일" else 1, start)
     st.session_state.spots_data.sort(key=_key)
 
 
@@ -313,6 +323,7 @@ def apply_payload(data: dict) -> None:
             spots.append(dict(
                 id=sid, day=max(1, int(s.get("day", 1))), name=str(s["name"]), time=str(s.get("time", "")),
                 lat=float(s["lat"]), lon=float(s["lon"]), desc=str(s.get("desc", "")), tip=str(s.get("tip", "")),
+                cat=cat_of(s),
             ))
             dones[sid] = bool(s.get("done", False))
         except (KeyError, TypeError, ValueError):
@@ -817,6 +828,7 @@ def add_spot_dialog() -> None:
 
     st.markdown("##### 📍 장소 정보")
     new_name = st.text_input("장소명", key="new_name", placeholder="예: 구봉산 카페거리")
+    new_cat = st.radio("종류", list(CATS), format_func=lambda c: CATS[c], horizontal=True, key="new_cat")
     new_day = st.number_input("일차 (Day)", min_value=1, max_value=99, value=2, step=1, key="new_day")
     new_start, new_end = time_range_inputs("new_t", "09:00", "10:00")
     new_time = make_time(new_start, new_end)
@@ -833,7 +845,7 @@ def add_spot_dialog() -> None:
             new_id = f"custom_{uuid4().hex[:6]}"
             ss.spots_data.append(dict(
                 id=new_id, day=new_day, name=new_name, time=new_time,
-                lat=new_lat, lon=new_lon, desc=ss.get("new_addr") or "사용자 등록 장소", tip=new_tip))
+                lat=new_lat, lon=new_lon, desc=ss.get("new_addr") or "사용자 등록 장소", tip=new_tip, cat=new_cat))
             ss.done[new_id] = False
             ss.editing_flags[new_id] = False
             ss.new_addr = ""
@@ -980,6 +992,8 @@ with col_ctrl:
                 s_start, s_end = split_time(spot.get("time", ""))
                 edit_start, edit_end = time_range_inputs(f"inp_t_{sid}", s_start, s_end)
                 edit_time = make_time(edit_start, edit_end)
+                edit_cat = st.radio("종류", list(CATS), index=list(CATS).index(cat_of(spot)),
+                                    format_func=lambda c: CATS[c], horizontal=True, key=f"inp_cat_{sid}")
                 edit_day = st.number_input("일차 (Day)", min_value=1, max_value=99,
                                            value=max(1, int(spot.get("day", 1))), step=1, key=f"inp_day_{sid}")
                 edit_tip = st.text_area("메모/팁 (Enter로 줄바꿈)", value=spot.get("tip", ""),
@@ -992,7 +1006,7 @@ with col_ctrl:
                     else:
                         for s in st.session_state.spots_data:  # 정렬 후에도 올바른 항목을 고치도록 id로 찾음
                             if s["id"] == sid:
-                                s.update(name=edit_name, time=edit_time, day=edit_day, tip=edit_tip)
+                                s.update(name=edit_name, time=edit_time, day=edit_day, tip=edit_tip, cat=edit_cat)
                         sort_spots()  # 일차/시간 변경 시 자동 정렬
                         st.session_state.editing_flags[sid] = False
                         st.rerun()
@@ -1028,7 +1042,10 @@ with col_ctrl:
                 badge = ('<span style="background:#DCFCE7;color:#15803D;padding:1px 7px;border-radius:9999px;font-weight:700;">🛂 여행 완료</span>'
                          if checked else
                          '<span style="background:#E0F2FE;color:#0369A1;padding:1px 7px;border-radius:9999px;font-weight:700;">🗺️ 여행 전</span>')
-                st.markdown(f'<div style="font-size:0.8rem;color:#374151;margin:-4px 0 0 2px;">{time_part}{badge} &nbsp;'
+                _cbg, _cfg = CAT_COLORS[cat_of(spot)]
+                cat_badge = (f'<span style="background:{_cbg};color:{_cfg};padding:1px 7px;border-radius:9999px;'
+                             f'font-weight:700;">{CATS[cat_of(spot)]}</span>')
+                st.markdown(f'<div style="font-size:0.8rem;color:#374151;margin:-4px 0 0 2px;">{cat_badge} &nbsp;{time_part}{badge} &nbsp;'
                             f'<b style="color:#6B7280;">Day {spot["day"]}</b></div>', unsafe_allow_html=True)
 
                 tip_lines = [line.strip() for line in spot["tip"].split("\n") if line.strip()]
@@ -1060,7 +1077,8 @@ with col_map:
 
     map_data = [
         {"name": f"{s['name']} ({s.get('time', '')})" if s.get("time") else s["name"],
-         "lat": s["lat"], "lon": s["lon"], "desc": s.get("desc", ""), "tip": s.get("tip", ""), "done": d}
+         "lat": s["lat"], "lon": s["lon"], "desc": s.get("desc", ""), "tip": s.get("tip", ""), "done": d,
+         "cat": cat_of(s)}
         for s, d in zip(spots, done_flags)
     ]
     with st.container(key="mapbox"):
