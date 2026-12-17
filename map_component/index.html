@@ -16,6 +16,8 @@
     box-shadow: 0 2px 4px rgba(0,0,0,0.3); }
   .pin-done { background-color: #16A34A; }
   /* 종류별 핀: 여행지=파란 원(번호) / 식당=빨간 원(🍴) / 숙소=보라 둥근 사각형(🛏️) */
+  /* 식당·숙소 핀: 확대(15 이상)에서는 원래 크기, 축소할수록 --pin-s 비율로 작아짐. 여행지 핀은 항상 같은 크기 */
+  .pin-food, .pin-stay { transform: scale(var(--pin-s, 1)); transform-origin: center; }
   .pin-food { background-color: #E11D48; font-size: 13px; }
   .pin-stay { background-color: #7C3AED; border-radius: 7px; width: 26px; height: 26px; font-size: 14px; }
   .pin-chk { position: relative; }
@@ -105,6 +107,12 @@
     send('streamlit:setComponentValue', { value: { action: name, nonce: Date.now() }, dataType: 'json' });
   }
 
+  function updatePinScale() {
+    if (!map) return;
+    const z = map.getZoom();
+    const sc = Math.max(0.35, Math.min(1, 1 - (15 - z) * 0.13));   // zoom 15↑: 100%, 한 단계 줄일 때마다 약 13%씩 작아짐(최소 35%)
+    document.getElementById('map').style.setProperty('--pin-s', sc.toFixed(2));
+  }
   function fitAll(animate) {
     const src = lastSpots.length ? lastSpots : lastPlaces;
     const pts = src.map(s => [s.lat, s.lon]);
@@ -237,6 +245,7 @@
       bload.addEventListener('click', function (e) { e.preventDefault(); sendAction('load'); });
     }
 
+    map.on('zoom', updatePinScale);
     map.on('dragstart', function () { autoFit = false; });
     map.on('zoomstart', function () { if (!busy) autoFit = false; });
     map.on('click', function (e) {
@@ -343,6 +352,7 @@
       initialFitDone = true;
       fitAll(false);
     }
+    updatePinScale();
     setHeight();
   }
 
